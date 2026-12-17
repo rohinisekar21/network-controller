@@ -1,0 +1,2 @@
+grpcio-tools==1.86.1
+pytest==9.2.0
