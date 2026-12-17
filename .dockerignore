@@ -1,0 +1,9 @@
+.git
+.venv
+**/__pycache__
+**/*.pyc
+**/*.db
+**/*_pb2.py
+**/*_pb2_grpc.py
+**/node_modules
+**/tests
