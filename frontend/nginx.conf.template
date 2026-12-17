@@ -1,0 +1,20 @@
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    # REST calls go to the controller; the browser only ever talks to this one address.
+    location /api/ {
+        proxy_pass ${CONTROLLER_URL};
+        proxy_set_header Host $host;
+        proxy_read_timeout 30s;
+    }
+
+    location /healthz {
+        proxy_pass ${CONTROLLER_URL};
+    }
+
+    # Single-page app: unknown paths load index.html.
+    location / {
+        try_files $uri /index.html;
+    }
+}

@@ -26,6 +26,18 @@ services:
       netctl:
         ipv4_address: 172.20.0.2
 
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    environment:
+      CONTROLLER_URL: http://controller:8000
+    depends_on:
+      - controller
+    networks:
+      netctl:
+        ipv4_address: 172.20.0.3
+
   device-1:
     <<: *device
     environment: { <<: *device-env, DEVICE_ID: device-1 }
