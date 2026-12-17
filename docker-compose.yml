@@ -1,3 +1,14 @@
+# Shared settings for every simulated device: one image, run five times.
+x-device: &device
+  build:
+    context: .
+    dockerfile: device/Dockerfile
+  image: netctl-device
+  restart: unless-stopped
+  environment: &device-env
+    GRPC_PORT: "8080"
+    DB_PATH: /data/device.db
+
 services:
   controller:
     build: ./backend
@@ -9,6 +20,52 @@ services:
       DEVICE_TIMEOUT_SECONDS: "5"
     volumes:
       - controller-data:/data
+    networks:
+      netctl:
+        ipv4_address: 172.20.0.2
+
+  device-1:
+    <<: *device
+    environment: { <<: *device-env, DEVICE_ID: device-1 }
+    volumes: [device1-data:/data]
+    networks: { netctl: { ipv4_address: 172.20.0.11 } }
+
+  device-2:
+    <<: *device
+    environment: { <<: *device-env, DEVICE_ID: device-2 }
+    volumes: [device2-data:/data]
+    networks: { netctl: { ipv4_address: 172.20.0.12 } }
+
+  device-3:
+    <<: *device
+    environment: { <<: *device-env, DEVICE_ID: device-3 }
+    volumes: [device3-data:/data]
+    networks: { netctl: { ipv4_address: 172.20.0.13 } }
+
+  device-4:
+    <<: *device
+    environment: { <<: *device-env, DEVICE_ID: device-4 }
+    volumes: [device4-data:/data]
+    networks: { netctl: { ipv4_address: 172.20.0.14 } }
+
+  device-5:
+    <<: *device
+    environment: { <<: *device-env, DEVICE_ID: device-5 }
+    volumes: [device5-data:/data]
+    networks: { netctl: { ipv4_address: 172.20.0.15 } }
+
+# One private bridge network; devices get fixed IPs so they can be onboarded by IP.
+networks:
+  netctl:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24
 
 volumes:
   controller-data:
+  device1-data:
+  device2-data:
+  device3-data:
+  device4-data:
+  device5-data:
