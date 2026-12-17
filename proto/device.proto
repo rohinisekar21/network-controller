@@ -1,0 +1,73 @@
+// Shared contract between the controller (gRPC client) and every device (gRPC server).
+// Only this file is committed; Python code is generated from it during the Docker build.
+syntax = "proto3";
+
+package netctl.device.v1;
+
+service DeviceService {
+  // Who are you? Used when the controller onboards a device.
+  rpc GetDeviceInfo (GetDeviceInfoRequest) returns (DeviceInfo);
+
+  // Store and use this configuration. The device replies with the version it applied.
+  rpc ApplyConfiguration (ApplyConfigurationRequest) returns (ApplyConfigurationResponse);
+
+  // What configuration are you using right now?
+  rpc GetConfiguration (GetConfigurationRequest) returns (GetConfigurationResponse);
+
+  // Are you alive? Sent by the controller every 60 seconds.
+  rpc Echo (EchoRequest) returns (EchoResponse);
+}
+
+// ---------- shared ----------
+
+message DeviceConfig {
+  string ssid        = 1;
+  int32  vlan_id     = 2;
+  string mac_address = 3;
+}
+
+// ---------- GetDeviceInfo ----------
+
+message GetDeviceInfoRequest {}
+
+message DeviceInfo {
+  string device_id        = 1;  // from the DEVICE_ID environment variable
+  string device_type      = 2;  // e.g. "access-point"
+  string firmware_version = 3;
+}
+
+// ---------- ApplyConfiguration ----------
+
+message ApplyConfigurationRequest {
+  DeviceConfig config  = 1;
+  int64        version = 2;  // the controller's desired_version
+}
+
+message ApplyConfigurationResponse {
+  bool   success         = 1;
+  int64  applied_version = 2;
+  string updated_at      = 3;  // ISO-8601 UTC timestamp
+}
+
+// ---------- GetConfiguration ----------
+
+message GetConfigurationRequest {}
+
+message GetConfigurationResponse {
+  DeviceConfig config     = 1;
+  int64        version    = 2;  // 0 means no configuration applied yet
+  string       updated_at = 3;
+}
+
+// ---------- Echo ----------
+
+message EchoRequest {
+  string message = 1;
+  string sent_at = 2;
+}
+
+message EchoResponse {
+  string message     = 1;  // the same message, echoed back
+  string device_id   = 2;
+  string received_at = 3;
+}
