@@ -9,6 +9,13 @@ Manages simulated network devices: React UI -> REST -> FastAPI controller -> gRP
 - Health check: http://localhost:8000/healthz
 - API docs (try every endpoint): http://localhost:8000/docs
 
+This starts the controller and five simulated devices on one Docker bridge network (`172.20.0.0/24`):
+
+| Container | IP | DEVICE_ID |
+|-----------|----|-----------|
+| controller | 172.20.0.2 (REST on host port 8000) | |
+| device-1 … device-5 | 172.20.0.11 … 172.20.0.15 (gRPC port 8080) | device-1 … device-5 |
+
 ## Backend layout
 
 | File | Layer | Job |
@@ -21,7 +28,28 @@ Manages simulated network devices: React UI -> REST -> FastAPI controller -> gRP
 | `backend/app/device_client.py` | Device access | Interface for talking to devices (stub now, gRPC in Session 2) |
 | `backend/app/config.py` | Settings | Values from environment variables |
 
-## Configuration (environment variables)
+## Simulated devices (`device/`)
+
+One image, run five times; each container gets its identity from `DEVICE_ID`.
+
+| File | Job |
+|------|-----|
+| `proto/device.proto` | Shared gRPC contract: `GetDeviceInfo`, `ApplyConfiguration`, `GetConfiguration`, `Echo` |
+| `device/app/service.py` | gRPC handlers; rejects invalid config with `INVALID_ARGUMENT` |
+| `device/app/storage.py` | Device SQLite: identity, applied config, version, last update time |
+| `device/app/main.py` | Starts the gRPC server on `GRPC_PORT` |
+| `device/Dockerfile` | Generates Python gRPC code from the `.proto` during the build (generated code is not committed) |
+
+Each device keeps its database on its own volume (`device1-data` … `device5-data`), so applied config survives restarts.
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `DEVICE_ID` | required | Unique device identity |
+| `DEVICE_TYPE` | `access-point` | Reported by `GetDeviceInfo` |
+| `GRPC_PORT` | `8080` | gRPC listen port |
+| `DB_PATH` | `/data/device.db` | Device SQLite file |
+
+## Controller configuration (environment variables)
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
@@ -47,11 +75,13 @@ All errors are JSON: `{"detail": ...}`.
 
 ## Tests
 
-    cd backend
-    python3 -m venv ../.venv && ../.venv/bin/pip install -r requirements.txt -r requirements-dev.txt
-    ../.venv/bin/python -m pytest -v
+    python3 -m venv .venv
+    .venv/bin/pip install -r backend/requirements.txt -r backend/requirements-dev.txt \
+                          -r device/requirements.txt -r device/requirements-dev.txt
+    (cd backend && ../.venv/bin/python -m pytest -v)   # controller: REST CRUD and validation
+    (cd device  && ../.venv/bin/python -m pytest -v)   # device: real gRPC server on a local port
 
 ## Known limitations (current stage)
 
-- Onboarding uses a stub device client until the gRPC client is added; it accepts any valid IP.
+- The controller does not call the devices yet: onboarding uses a stub device client that accepts any valid IP. The gRPC client is the next step (Day 5).
 - Config is saved as desired state and marked `out_of_sync`; pushing it to devices comes with gRPC.
