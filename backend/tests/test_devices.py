@@ -83,9 +83,10 @@ def test_history_records_onboarding(onboarded):
     assert history[0]["detail"] == "onboarded"
 
 
-def test_summary_counts(onboarded):
+def test_summary_counts(onboarded, fake_devices):
     client, device = onboarded
     client.post("/api/devices", json={"ip": "172.20.0.12"})
+    fake_devices.devices["172.20.0.11"].online = False  # push fails, so device 1 is not synced
     client.put(f"/api/devices/{device['id']}/config",
                json={"ssid": "Lab", "vlan_id": 10, "mac_address": "AA:BB:CC:DD:EE:01"})
     assert client.get("/api/summary").json() == {

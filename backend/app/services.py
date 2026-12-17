@@ -4,7 +4,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 from . import repository as repo
-from .device_client import DeviceClient, DeviceUnreachableError
+from .device_client import DeviceClient, DeviceConfig, DeviceRejectedError, DeviceUnreachableError
 from .schemas import ConfigUpdate, DeviceCreate, DeviceUpdate
 
 log = logging.getLogger("controller.service")
@@ -78,7 +78,24 @@ class DeviceService:
             raise DuplicateDevice("device is already registered") from exc
 
         log.info("onboarded device %s at %s as id=%s", info.device_id, ip, pk)
+        self._import_existing_config(pk, ip)
         return self.get_device(pk)
+
+    def _import_existing_config(self, pk: int, ip: str) -> None:
+        """If the device already has a configuration (kept in its own SQLite), adopt it as desired."""
+        try:
+            applied = self.client.get_configuration(ip)
+        except (DeviceUnreachableError, DeviceRejectedError) as exc:
+            log.warning("could not read existing config from %s: %s", ip, exc)
+            return
+        if applied.config is None:
+            return
+        with self.conn:
+            repo.import_device_config(
+                self.conn, pk, ssid=applied.config.ssid, vlan_id=applied.config.vlan_id,
+                mac_address=applied.config.mac_address, version=applied.version, now=_now(),
+            )
+        log.info("imported existing config v%s from %s", applied.version, ip)
 
     def update_device(self, pk: int, data: DeviceUpdate) -> dict:
         device = self.get_device(pk)
@@ -101,18 +118,59 @@ class DeviceService:
     # ---------- configuration ----------
 
     def get_config(self, pk: int) -> dict:
-        self.get_device(pk)
-        return repo.get_config(self.conn, pk)
+        """Controller copy, plus the device's live copy when it answers."""
+        device = self.get_device(pk)
+        result = repo.get_config(self.conn, pk)
+        try:
+            applied = self.client.get_configuration(device["ip"])
+        except (DeviceUnreachableError, DeviceRejectedError) as exc:
+            log.info("live config for device %s unavailable: %s", pk, exc)
+            return {**result, "device_reachable": False, "live": None}
+        live = {
+            "ssid": applied.config.ssid if applied.config else None,
+            "vlan_id": applied.config.vlan_id if applied.config else None,
+            "mac_address": applied.config.mac_address if applied.config else None,
+            "version": applied.version,
+            "updated_at": applied.updated_at,
+        }
+        return {**result, "device_reachable": True, "live": live}
 
     def update_config(self, pk: int, data: ConfigUpdate) -> dict:
+        """Save the desired config first (so it is never lost), then push it to the device."""
         self.get_device(pk)
-        # Desired config is saved first. Pushing it to the device over gRPC arrives in
-        # Session 3; until it is acknowledged the device is out of sync.
         with self.conn:
             repo.save_desired_config(
                 self.conn, pk, ssid=data.ssid, vlan_id=data.vlan_id,
                 mac_address=data.mac_address, sync_status="out_of_sync", now=_now(),
             )
+        return self.push_config(pk)
+
+    def push_config(self, pk: int) -> dict:
+        """Send the desired config to the device over gRPC and record the outcome.
+
+        Also used to re-push automatically when an out-of-sync device answers a health echo.
+        """
+        device = self.get_device(pk)
+        desired = repo.get_config(self.conn, pk)
+        if desired["ssid"] is None:  # nothing configured yet
+            return desired
+
+        config = DeviceConfig(desired["ssid"], desired["vlan_id"], desired["mac_address"])
+        version = desired["desired_version"]
+        try:
+            result = self.client.apply_configuration(device["ip"], config, version)
+        except DeviceUnreachableError as exc:
+            with self.conn:
+                repo.record_push_failure(self.conn, pk, "unreachable", str(exc), _now())
+            log.warning("config v%s for device %s not delivered: %s", version, pk, exc)
+        except DeviceRejectedError as exc:
+            with self.conn:
+                repo.record_push_failure(self.conn, pk, "out_of_sync", f"rejected by device: {exc}", _now())
+            log.warning("config v%s rejected by device %s: %s", version, pk, exc)
+        else:
+            with self.conn:
+                repo.record_push_success(self.conn, pk, result.applied_version, _now())
+            log.info("config v%s applied on device %s", result.applied_version, pk)
         return repo.get_config(self.conn, pk)
 
     # ---------- monitoring ----------

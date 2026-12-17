@@ -12,11 +12,10 @@ def test_config_is_saved_and_versioned(onboarded):
     assert first["ssid"] == "Office-WiFi"
     assert first["mac_address"] == "AA:BB:CC:DD:EE:FF"  # normalised to upper case
     assert first["desired_version"] == 1
-    assert first["sync_status"] == "out_of_sync"         # not pushed to the device yet
 
     second = client.put(url, json={**GOOD_CONFIG, "vlan_id": 30}).json()
     assert second["desired_version"] == 2
-    assert client.get(url).json() == second
+    assert client.get(url).json()["vlan_id"] == 30
 
 
 @pytest.mark.parametrize("field, bad_value", [
