@@ -75,7 +75,7 @@ def delete_device(conn: sqlite3.Connection, pk: int) -> bool:
 def get_config(conn: sqlite3.Connection, pk: int) -> Optional[dict]:
     row = conn.execute(
         """SELECT device_pk AS device_id, ssid, vlan_id, mac_address, desired_version,
-                  applied_version, sync_status, updated_at
+                  applied_version, sync_status, sync_error, updated_at
            FROM device_config WHERE device_pk = ?""",
         (pk,),
     ).fetchone()
@@ -91,6 +91,43 @@ def save_desired_config(conn: sqlite3.Connection, pk: int, *, ssid: str, vlan_id
            WHERE device_pk = ?""",
         (ssid, vlan_id, mac_address, sync_status, now, pk),
     )
+
+
+def record_push_success(conn: sqlite3.Connection, pk: int, applied_version: int, now: str) -> None:
+    """The device acknowledged `applied_version`. Synced only if that is still the newest desired version."""
+    conn.execute(
+        """UPDATE device_config
+           SET applied_version = ?,
+               sync_status = CASE WHEN desired_version = ? THEN 'synced' ELSE 'out_of_sync' END,
+               sync_error = NULL, updated_at = ?
+           WHERE device_pk = ?""",
+        (applied_version, applied_version, now, pk),
+    )
+
+
+def record_push_failure(conn: sqlite3.Connection, pk: int, sync_status: str, error: str, now: str) -> None:
+    """Keep the desired config; remember why it did not reach the device."""
+    conn.execute(
+        "UPDATE device_config SET sync_status = ?, sync_error = ?, updated_at = ? WHERE device_pk = ?",
+        (sync_status, error, now, pk),
+    )
+
+
+def import_device_config(conn: sqlite3.Connection, pk: int, *, ssid: str, vlan_id: int,
+                         mac_address: str, version: int, now: str) -> None:
+    """At onboarding, adopt the config the device already has, so both sides start in sync."""
+    conn.execute(
+        """UPDATE device_config
+           SET ssid = ?, vlan_id = ?, mac_address = ?, desired_version = ?, applied_version = ?,
+               sync_status = 'synced', sync_error = NULL, updated_at = ?
+           WHERE device_pk = ?""",
+        (ssid, vlan_id, mac_address, version, version, now, pk),
+    )
+
+
+def list_unsynced_device_ids(conn: sqlite3.Connection) -> list[int]:
+    rows = conn.execute("SELECT device_pk FROM device_config WHERE sync_status != 'synced'").fetchall()
+    return [r[0] for r in rows]
 
 
 # ---------- status history ----------

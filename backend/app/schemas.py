@@ -48,15 +48,29 @@ class DeviceOut(BaseModel):
     sync_status: str
 
 
+class LiveConfig(BaseModel):
+    """What the device itself reports over gRPC (GetConfiguration)."""
+    ssid: Optional[str]
+    vlan_id: Optional[int]
+    mac_address: Optional[str]
+    version: int
+    updated_at: Optional[str]
+
+
 class ConfigOut(BaseModel):
     device_id: int
+    # controller copy (desired configuration)
     ssid: Optional[str]
     vlan_id: Optional[int]
     mac_address: Optional[str]
     desired_version: int
     applied_version: int
-    sync_status: str
+    sync_status: str                       # synced / out_of_sync / unreachable
+    sync_error: Optional[str] = None
     updated_at: Optional[str]
+    # live device copy: filled by GET when the device answers
+    device_reachable: Optional[bool] = None
+    live: Optional[LiveConfig] = None
 
 
 class HistoryEntry(BaseModel):
