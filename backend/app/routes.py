@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, Response, status
 
 from .config import get_settings
 from .db import connect
-from .device_client import DeviceClient, StubDeviceClient
+from .device_client import DeviceClient
+from .grpc_client import GrpcDeviceClient
 from .schemas import (ConfigOut, ConfigUpdate, DeviceCreate, DeviceOut, DeviceUpdate,
                       HistoryEntry, Summary)
 from .services import DeviceService
@@ -24,7 +25,8 @@ def get_db() -> Iterator:
 
 
 def get_device_client() -> DeviceClient:
-    return StubDeviceClient()
+    settings = get_settings()
+    return GrpcDeviceClient(settings.device_grpc_port, settings.device_timeout_seconds)
 
 
 def get_service(conn=Depends(get_db), client: DeviceClient = Depends(get_device_client)) -> DeviceService:
