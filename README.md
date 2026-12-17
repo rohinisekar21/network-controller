@@ -2,10 +2,17 @@
 
 Manages simulated network devices: React UI -> REST -> FastAPI controller -> gRPC -> devices.
 
+```
+Browser ──> frontend (nginx + React, :3000) ──REST /api──> controller (FastAPI + SQLite, :8000)
+                                                               │ gRPC :8080
+                                    device-1 … device-5 (gRPC server + own SQLite each)
+```
+
 ## Run
 
     docker compose up --build
 
+- Dashboard: http://localhost:3000
 - Health check: http://localhost:8000/healthz
 - API docs (try every endpoint): http://localhost:8000/docs
 
@@ -14,6 +21,7 @@ This starts the controller and five simulated devices on one Docker bridge netwo
 | Container | IP | DEVICE_ID |
 |-----------|----|-----------|
 | controller | 172.20.0.2 (REST on host port 8000) | |
+| frontend | 172.20.0.3 (host port 3000) | |
 | device-1 … device-5 | 172.20.0.11 … 172.20.0.15 (gRPC port 8080) | device-1 … device-5 |
 
 ## Backend layout
@@ -25,8 +33,39 @@ This starts the controller and five simulated devices on one Docker bridge netwo
 | `backend/app/repository.py` | Repository | The only code that runs SQL |
 | `backend/app/db.py` | Database | SQLite schema: `devices`, `device_config`, `status_history` |
 | `backend/app/schemas.py` | Validation | Pydantic models; bad input returns 422 |
-| `backend/app/device_client.py` | Device access | Interface for talking to devices (stub now, gRPC in Session 2) |
+| `backend/app/device_client.py` | Device access | Interface the service uses to talk to devices |
+| `backend/app/grpc_client.py` | Device access | gRPC implementation: one call per request, with timeout; maps gRPC errors to unreachable / rejected |
 | `backend/app/config.py` | Settings | Values from environment variables |
+
+## Configuration push and sync
+
+`PUT /api/devices/{id}/config`:
+
+1. Validate (422 on bad input) and save the desired config in the controller database; `desired_version` goes up by one.
+2. Push it to the device with `ApplyConfiguration`.
+3. Record the result in `sync_status`:
+   - `synced`: the device acknowledged the newest desired version,
+   - `unreachable`: the device did not answer; desired config is kept and `sync_error` says why,
+   - `out_of_sync`: the device refused it, or a newer version was saved meanwhile.
+
+`GET /api/devices/{id}/config` returns the controller copy plus the device's live copy (`live`, `device_reachable`) read with `GetConfiguration`.
+When a device that already has configuration is onboarded, the controller adopts that configuration so both start in sync.
+
+## Dashboard (`frontend/`)
+
+React (Vite) app served by nginx, which forwards `/api` to the controller (`CONTROLLER_URL`), so the browser talks only REST to one address.
+
+| File | Job |
+|------|-----|
+| `src/api.js` | The only code that calls the REST API; turns JSON errors into readable messages |
+| `src/App.jsx` | Loads devices and summary, refreshes every 10 s |
+| `src/components/OnboardForm.jsx` | Onboard by IP; shows 409 / 504 / 422 errors |
+| `src/components/DeviceTable.jsx` | Device list with online and sync status, manage and delete |
+| `src/components/ConfigTab.jsx` | SSID / VLAN / MAC form; desired vs live device values side by side |
+| `src/components/DetailsTab.jsx` | Edit name, location, type; management IP shown read-only |
+| `src/components/HistoryTab.jsx` | Status history |
+
+For development without Docker: `cd frontend && npm install && npm run dev` (http://localhost:5173, proxies `/api` to `localhost:8000`).
 
 ## Simulated devices (`device/`)
 
@@ -78,10 +117,11 @@ All errors are JSON: `{"detail": ...}`.
     python3 -m venv .venv
     .venv/bin/pip install -r backend/requirements.txt -r backend/requirements-dev.txt \
                           -r device/requirements.txt -r device/requirements-dev.txt
-    (cd backend && ../.venv/bin/python -m pytest -v)   # controller: REST CRUD and validation
+    (cd backend && ../.venv/bin/python -m pytest -v)   # controller: CRUD, validation, config sync, gRPC client
     (cd device  && ../.venv/bin/python -m pytest -v)   # device: real gRPC server on a local port
 
 ## Known limitations (current stage)
 
-- The controller does not call the devices yet: onboarding uses a stub device client that accepts any valid IP. The gRPC client is the next step (Day 5).
-- Config is saved as desired state and marked `out_of_sync`; pushing it to devices comes with gRPC.
+- Health monitoring (60 s echo, online/offline after two failures, automatic re-push to out-of-sync devices) is not implemented yet; `status` is set at onboarding only.
+- A config push happens during the REST request, so a down device makes that request wait up to `DEVICE_TIMEOUT_SECONDS`.
+- No authentication on the API or dashboard.
