@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS device_config (
     desired_version INTEGER NOT NULL DEFAULT 0,
     applied_version INTEGER NOT NULL DEFAULT 0,
     sync_status     TEXT NOT NULL DEFAULT 'synced',  -- synced / out_of_sync / unreachable
+    sync_error      TEXT,                            -- why the last push failed, if it did
     updated_at      TEXT
 );
 
@@ -38,6 +39,20 @@ CREATE TABLE IF NOT EXISTS status_history (
     changed_at TEXT NOT NULL
 );
 """
+
+
+# Columns added after the first release. Existing databases get them on startup.
+ADDED_COLUMNS = {
+    "device_config": {"sync_error": "TEXT"},
+}
+
+
+def _add_missing_columns(conn: sqlite3.Connection) -> None:
+    for table, columns in ADDED_COLUMNS.items():
+        existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for name, sql_type in columns.items():
+            if name not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
 
 
 def connect(db_path: str) -> sqlite3.Connection:
@@ -53,6 +68,7 @@ def init_db(db_path: str) -> None:
     conn = connect(db_path)
     try:
         conn.executescript(SCHEMA)
+        _add_missing_columns(conn)
         conn.commit()
     finally:
         conn.close()
