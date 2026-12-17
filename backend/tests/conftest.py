@@ -16,7 +16,7 @@ sys.path.insert(0, GENERATED)
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.device_client import (AppliedConfig, ApplyResult, DeviceConfig,  # noqa: E402
-                               DeviceInfo, DeviceUnreachableError)
+                               DeviceInfo, DeviceRejectedError, DeviceUnreachableError)
 from app.main import app  # noqa: E402
 from app.routes import get_device_client  # noqa: E402
 
@@ -26,6 +26,7 @@ class FakeDevice:
         self.info = DeviceInfo(device_id, device_type)
         self.applied = AppliedConfig(config=None, version=0, updated_at=None)
         self.online = True
+        self.reject_with = None  # set to a message to make the device refuse configuration
 
 
 class FakeDeviceClient:
@@ -49,6 +50,8 @@ class FakeDeviceClient:
 
     def apply_configuration(self, ip, config: DeviceConfig, version):
         device = self._device(ip)
+        if device.reject_with:
+            raise DeviceRejectedError(device.reject_with)
         self.apply_calls.append((ip, version))
         device.applied = AppliedConfig(config=config, version=version, updated_at="2026-12-17T10:00:00+00:00")
         return ApplyResult(applied_version=version, updated_at=device.applied.updated_at)
