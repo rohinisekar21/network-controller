@@ -43,6 +43,7 @@ class DeviceOut(BaseModel):
     device_type: Optional[str]
     location: Optional[str]
     status: str
+    consecutive_failures: int      # echoes missed in a row (offline after OFFLINE_AFTER_FAILURES)
     last_seen: Optional[str]
     created_at: str
     sync_status: str

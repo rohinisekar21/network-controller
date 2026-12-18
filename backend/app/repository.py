@@ -8,7 +8,7 @@ from typing import Optional
 
 DEVICE_COLUMNS = """
     d.id, d.device_id, d.ip, d.name, d.device_type, d.location,
-    d.status, d.last_seen, d.created_at, c.sync_status
+    d.status, d.consecutive_failures, d.last_seen, d.created_at, c.sync_status
 """
 
 
