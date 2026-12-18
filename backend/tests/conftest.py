@@ -72,6 +72,7 @@ def fake_devices():
 def client(tmp_path, monkeypatch, fake_devices):
     # Each test gets its own empty database file.
     monkeypatch.setenv("DB_PATH", str(tmp_path / "test.db"))
+    monkeypatch.setenv("MONITOR_ENABLED", "false")  # tests run health checks themselves
     app.dependency_overrides[get_device_client] = lambda: fake_devices
     with TestClient(app) as test_client:
         yield test_client
