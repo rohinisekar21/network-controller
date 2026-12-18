@@ -88,6 +88,7 @@ tr.selected td { background: #eef4ff; }
 tbody tr:hover td { background: #f8f9fb; }
 tbody tr.selected:hover td { background: #eef4ff; }
 .actions { display: flex; gap: 6px; justify-content: flex-end; }
+.hint { font-size: 11px; color: var(--amber); margin-top: 4px; }
 .empty { text-align: center; color: var(--muted); padding: 32px; }
 
 /* badges */

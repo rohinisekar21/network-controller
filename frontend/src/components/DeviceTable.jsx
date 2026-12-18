@@ -5,7 +5,7 @@ export default function DeviceTable({ devices, selectedId, onSelect, onDelete })
     <section className="card">
       <div className="card-header">
         <h2>Devices</h2>
-        <span className="muted">Select a device to edit it, configure it or see its history.</span>
+        <span className="muted">Health is checked with a gRPC echo every 60 s; offline after 2 missed echoes.</span>
       </div>
       <table>
         <thead>
@@ -32,7 +32,12 @@ export default function DeviceTable({ devices, selectedId, onSelect, onDelete })
               <td className="mono">{d.ip}</td>
               <td className="hide-sm">{d.device_type || "—"}</td>
               <td className="hide-sm">{d.location || "—"}</td>
-              <td><Badge value={d.status} /></td>
+              <td>
+                <Badge value={d.status} />
+                {d.status === "online" && d.consecutive_failures > 0 && (
+                  <div className="hint">{d.consecutive_failures} missed echo</div>
+                )}
+              </td>
               <td><Badge value={d.sync_status} /></td>
               <td className="hide-sm muted">{formatTime(d.last_seen)}</td>
               <td>
