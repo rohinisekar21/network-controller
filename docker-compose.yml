@@ -19,9 +19,18 @@ services:
     environment:
       DB_PATH: /data/controller.db
       DEVICE_GRPC_PORT: "8080"
-      DEVICE_TIMEOUT_SECONDS: "5"
+      # Override from the shell, e.g. ECHO_INTERVAL_SECONDS=10 docker compose up -d
+      DEVICE_TIMEOUT_SECONDS: ${DEVICE_TIMEOUT_SECONDS:-5}
+      ECHO_INTERVAL_SECONDS: ${ECHO_INTERVAL_SECONDS:-60}
+      OFFLINE_AFTER_FAILURES: ${OFFLINE_AFTER_FAILURES:-2}
     volumes:
       - controller-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     networks:
       netctl:
         ipv4_address: 172.20.0.2
@@ -33,7 +42,8 @@ services:
     environment:
       CONTROLLER_URL: http://controller:8000
     depends_on:
-      - controller
+      controller:
+        condition: service_healthy
     networks:
       netctl:
         ipv4_address: 172.20.0.3
