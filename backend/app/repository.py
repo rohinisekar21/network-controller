@@ -130,6 +130,34 @@ def list_unsynced_device_ids(conn: sqlite3.Connection) -> list[int]:
     return [r[0] for r in rows]
 
 
+# ---------- health ----------
+
+def list_device_ids(conn: sqlite3.Connection) -> list[int]:
+    return [r[0] for r in conn.execute("SELECT id FROM devices ORDER BY id").fetchall()]
+
+
+def get_health(conn: sqlite3.Connection, pk: int) -> Optional[dict]:
+    return _row(conn.execute(
+        "SELECT id, ip, status, consecutive_failures, last_seen FROM devices WHERE id = ?", (pk,)
+    ).fetchone())
+
+
+def record_echo_success(conn: sqlite3.Connection, pk: int, now: str) -> None:
+    conn.execute(
+        "UPDATE devices SET consecutive_failures = 0, last_seen = ? WHERE id = ?", (now, pk)
+    )
+
+
+def record_echo_failure(conn: sqlite3.Connection, pk: int) -> int:
+    """Count one more missed echo and return the new count."""
+    conn.execute("UPDATE devices SET consecutive_failures = consecutive_failures + 1 WHERE id = ?", (pk,))
+    return conn.execute("SELECT consecutive_failures FROM devices WHERE id = ?", (pk,)).fetchone()[0]
+
+
+def set_status(conn: sqlite3.Connection, pk: int, status: str) -> None:
+    conn.execute("UPDATE devices SET status = ? WHERE id = ?", (status, pk))
+
+
 # ---------- status history ----------
 
 def add_history(conn: sqlite3.Connection, pk: int, status: str, detail: Optional[str], now: str) -> None:
