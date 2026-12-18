@@ -173,7 +173,47 @@ class DeviceService:
             log.info("config v%s applied on device %s", result.applied_version, pk)
         return repo.get_config(self.conn, pk)
 
-    # ---------- monitoring ----------
+    # ---------- health monitoring ----------
+
+    def check_health(self, pk: int, offline_after: int = 2) -> str | None:
+        """Send one echo to one device and apply the health rules. Returns its status afterwards.
+
+        - Reply received: reset the failure count, mark online, and re-push config if not synced.
+        - No reply: count the failure; after `offline_after` failures in a row, mark offline.
+        Every online/offline change is written to status_history with a timestamp.
+        """
+        device = repo.get_health(self.conn, pk)
+        if device is None:  # deleted while the round was running
+            return None
+        now = _now()
+        try:
+            replied_id = self.client.echo(device["ip"], f"health-check {now}")
+        except (DeviceUnreachableError, DeviceRejectedError) as exc:
+            with self.conn:
+                failures = repo.record_echo_failure(self.conn, pk)
+                if failures >= offline_after and device["status"] != "offline":
+                    repo.set_status(self.conn, pk, "offline")
+                    repo.add_history(self.conn, pk, "offline",
+                                     f"no echo reply {failures} times in a row: {exc}", now)
+                    log.warning("device %s (%s) is now OFFLINE after %s missed echoes", pk, device["ip"], failures)
+                    return "offline"
+            log.info("echo to device %s (%s) failed (%s in a row): %s", pk, device["ip"], failures, exc)
+            return device["status"]
+
+        with self.conn:
+            repo.record_echo_success(self.conn, pk, now)
+            if device["status"] != "online":
+                repo.add_history(self.conn, pk, "online", "echo reply received", now)
+                repo.set_status(self.conn, pk, "online")
+                log.info("device %s (%s) is now ONLINE", pk, device["ip"])
+        log.info("echo reply from %s (%s)", replied_id, device["ip"])
+
+        if repo.get_config(self.conn, pk)["sync_status"] != "synced":
+            log.info("device %s answered while not synced: re-pushing desired configuration", pk)
+            self.push_config(pk)
+        return "online"
+
+    # ---------- monitoring views ----------
 
     def history(self, pk: int) -> list[dict]:
         self.get_device(pk)
