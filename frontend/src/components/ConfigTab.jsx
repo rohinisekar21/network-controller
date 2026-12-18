@@ -21,10 +21,11 @@ export default function ConfigTab({ device, onChanged }) {
     setForm({ ssid: data.ssid ?? "", vlan_id: data.vlan_id ?? "", mac_address: data.mac_address ?? "" });
   }
 
+  // Reload when the monitor changes this device's health or sync state (e.g. automatic re-sync).
   useEffect(() => {
     load().catch((e) => setMessage({ type: "error", text: e.message }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [device.id]);
+  }, [device.id, device.status, device.sync_status]);
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
