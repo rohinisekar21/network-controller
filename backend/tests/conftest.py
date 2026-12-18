@@ -1,5 +1,6 @@
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,7 @@ class FakeDevice:
         self.applied = AppliedConfig(config=None, version=0, updated_at=None)
         self.online = True
         self.reject_with = None  # set to a message to make the device refuse configuration
+        self.delay = 0.0         # seconds to wait before answering an echo
 
 
 class FakeDeviceClient:
@@ -60,7 +62,9 @@ class FakeDeviceClient:
         return self._device(ip).applied
 
     def echo(self, ip, message):
-        return self._device(ip).info.device_id
+        device = self._device(ip)
+        time.sleep(device.delay)
+        return device.info.device_id
 
 
 @pytest.fixture
