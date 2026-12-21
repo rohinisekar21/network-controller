@@ -80,6 +80,26 @@ class HistoryEntry(BaseModel):
     changed_at: str
 
 
+class EchoEntry(BaseModel):
+    id: int
+    device_pk: int
+    device_id: str
+    name: Optional[str]
+    ip: str
+    sent_at: str
+    ok: bool                    # True = the device replied
+    latency_ms: Optional[float]
+    detail: Optional[str]
+
+
+class MonitorInfo(BaseModel):
+    enabled: bool
+    echo_interval_seconds: float
+    device_timeout_seconds: float
+    offline_after_failures: int
+    last_round_at: Optional[str]
+
+
 class Summary(BaseModel):
     total: int
     online: int

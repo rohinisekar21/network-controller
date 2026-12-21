@@ -1,14 +1,16 @@
 """HTTP layer: turns requests into service calls. No business rules here."""
 from typing import Iterator
 
-from fastapi import APIRouter, Depends, Response, status
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from .config import get_settings
 from .db import connect
 from .device_client import DeviceClient
 from .grpc_client import GrpcDeviceClient
 from .schemas import (ConfigOut, ConfigUpdate, DeviceCreate, DeviceOut, DeviceUpdate,
-                      HistoryEntry, Summary)
+                      EchoEntry, HistoryEntry, MonitorInfo, Summary)
 from .services import DeviceService
 
 router = APIRouter(prefix="/api")
@@ -83,3 +85,24 @@ def get_history(device_id: int, service: DeviceService = Depends(get_service)):
 @router.get("/summary", response_model=Summary)
 def get_summary(service: DeviceService = Depends(get_service)):
     return service.summary()
+
+
+@router.get("/echo-log", response_model=list[EchoEntry])
+def get_echo_log(device_id: Optional[int] = Query(None, description="Only this device (controller id)"),
+                 limit: int = Query(50, ge=1, le=500),
+                 service: DeviceService = Depends(get_service)):
+    """The most recent health-check echoes, newest first."""
+    return service.echo_log(device_id, limit)
+
+
+@router.get("/monitor", response_model=MonitorInfo)
+def get_monitor(service: DeviceService = Depends(get_service)):
+    """Health monitor settings and when the last echo round ran."""
+    settings = get_settings()
+    return {
+        "enabled": settings.monitor_enabled,
+        "echo_interval_seconds": settings.echo_interval_seconds,
+        "device_timeout_seconds": settings.device_timeout_seconds,
+        "offline_after_failures": settings.offline_after_failures,
+        "last_round_at": service.last_echo_at(),
+    }
