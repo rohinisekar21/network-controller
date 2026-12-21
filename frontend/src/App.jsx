@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
 import DevicePanel from "./components/DevicePanel.jsx";
 import DeviceTable from "./components/DeviceTable.jsx";
+import EchoLog from "./components/EchoLog.jsx";
 import OnboardForm from "./components/OnboardForm.jsx";
 import SummaryBar from "./components/SummaryBar.jsx";
 
@@ -64,6 +65,7 @@ export default function App() {
         <DevicePanel key={selected.id} device={selected} onChanged={refresh}
                      onClose={() => setSelectedId(null)} />
       )}
+      <EchoLog />
     </div>
   );
 }

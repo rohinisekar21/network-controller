@@ -5,7 +5,7 @@ export default function DeviceTable({ devices, selectedId, onSelect, onDelete })
     <section className="card">
       <div className="card-header">
         <h2>Devices</h2>
-        <span className="muted">Health is checked with a gRPC echo every 60 s; offline after 2 missed echoes.</span>
+        <span className="muted">Health is checked with a gRPC echo on a timer; see the echo log below.</span>
       </div>
       <table>
         <thead>
