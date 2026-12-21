@@ -14,6 +14,8 @@ from .services import DeviceService
 
 log = logging.getLogger("controller.monitor")
 
+ECHO_LOG_KEEP = 5000  # newest echo rows kept in the database
+
 
 class HealthMonitor:
     def __init__(self, settings: Settings, client: DeviceClient):
@@ -38,10 +40,19 @@ class HealthMonitor:
         if not device_ids:
             return {}
         results = await asyncio.gather(*(asyncio.to_thread(self._check_one, pk) for pk in device_ids))
+        self._prune()
         statuses = dict(zip(device_ids, results))
         online = sum(1 for s in statuses.values() if s == "online")
         log.info("echo round done: %s devices, %s online", len(device_ids), online)
         return statuses
+
+    def _prune(self) -> None:
+        conn = connect(self.settings.db_path)
+        try:
+            with conn:
+                repo.prune_echoes(conn, keep=ECHO_LOG_KEEP)
+        finally:
+            conn.close()
 
     def _check_one(self, pk: int) -> str | None:
         conn = connect(self.settings.db_path)  # one connection per thread

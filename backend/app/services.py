@@ -1,6 +1,7 @@
 """Business rules. Knows nothing about HTTP; raises domain errors that main.py maps to status codes."""
 import logging
 import sqlite3
+import time
 from datetime import datetime, timezone
 
 from . import repository as repo
@@ -186,10 +187,13 @@ class DeviceService:
         if device is None:  # deleted while the round was running
             return None
         now = _now()
+        started = time.monotonic()
         try:
             replied_id = self.client.echo(device["ip"], f"health-check {now}")
         except (DeviceUnreachableError, DeviceRejectedError) as exc:
             with self.conn:
+                repo.add_echo(self.conn, pk, ok=False, latency_ms=(time.monotonic() - started) * 1000,
+                              detail=str(exc), sent_at=now)
                 failures = repo.record_echo_failure(self.conn, pk)
                 if failures >= offline_after and device["status"] != "offline":
                     repo.set_status(self.conn, pk, "offline")
@@ -200,13 +204,16 @@ class DeviceService:
             log.info("echo to device %s (%s) failed (%s in a row): %s", pk, device["ip"], failures, exc)
             return device["status"]
 
+        latency_ms = (time.monotonic() - started) * 1000
         with self.conn:
+            repo.add_echo(self.conn, pk, ok=True, latency_ms=latency_ms,
+                          detail=f"reply from {replied_id}", sent_at=now)
             repo.record_echo_success(self.conn, pk, now)
             if device["status"] != "online":
                 repo.add_history(self.conn, pk, "online", "echo reply received", now)
                 repo.set_status(self.conn, pk, "online")
                 log.info("device %s (%s) is now ONLINE", pk, device["ip"])
-        log.info("echo reply from %s (%s)", replied_id, device["ip"])
+        log.info("echo reply from %s (%s) in %.1f ms", replied_id, device["ip"], latency_ms)
 
         if repo.get_config(self.conn, pk)["sync_status"] != "synced":
             log.info("device %s answered while not synced: re-pushing desired configuration", pk)
@@ -221,3 +228,11 @@ class DeviceService:
 
     def summary(self) -> dict:
         return repo.summary(self.conn)
+
+    def echo_log(self, pk: int | None = None, limit: int = 50) -> list[dict]:
+        if pk is not None:
+            self.get_device(pk)
+        return repo.list_echoes(self.conn, pk, limit)
+
+    def last_echo_at(self) -> str | None:
+        return repo.last_echo_at(self.conn)
