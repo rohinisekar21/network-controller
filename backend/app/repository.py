@@ -158,6 +158,37 @@ def set_status(conn: sqlite3.Connection, pk: int, status: str) -> None:
     conn.execute("UPDATE devices SET status = ? WHERE id = ?", (status, pk))
 
 
+# ---------- echo log ----------
+
+def add_echo(conn: sqlite3.Connection, pk: int, *, ok: bool, latency_ms: float,
+             detail: str, sent_at: str) -> None:
+    conn.execute(
+        "INSERT INTO echo_log (device_pk, sent_at, ok, latency_ms, detail) VALUES (?, ?, ?, ?, ?)",
+        (pk, sent_at, int(ok), round(latency_ms, 1), detail),
+    )
+
+
+def list_echoes(conn: sqlite3.Connection, pk: Optional[int], limit: int) -> list[dict]:
+    """Newest first; all devices, or one device when pk is given."""
+    where, params = ("WHERE e.device_pk = ?", (pk, limit)) if pk is not None else ("", (limit,))
+    rows = conn.execute(
+        f"""SELECT e.id, e.device_pk, d.device_id, d.name, d.ip, e.sent_at, e.ok, e.latency_ms, e.detail
+            FROM echo_log e JOIN devices d ON d.id = e.device_pk
+            {where} ORDER BY e.id DESC LIMIT ?""",
+        params,
+    ).fetchall()
+    return [{**dict(r), "ok": bool(r["ok"])} for r in rows]
+
+
+def last_echo_at(conn: sqlite3.Connection) -> Optional[str]:
+    return conn.execute("SELECT MAX(sent_at) FROM echo_log").fetchone()[0]
+
+
+def prune_echoes(conn: sqlite3.Connection, keep: int) -> None:
+    """Keep only the newest `keep` echo rows so the table does not grow forever."""
+    conn.execute("DELETE FROM echo_log WHERE id <= (SELECT MAX(id) FROM echo_log) - ?", (keep,))
+
+
 # ---------- status history ----------
 
 def add_history(conn: sqlite3.Connection, pk: int, status: str, detail: Optional[str], now: str) -> None:

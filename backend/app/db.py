@@ -38,6 +38,17 @@ CREATE TABLE IF NOT EXISTS status_history (
     detail     TEXT,
     changed_at TEXT NOT NULL
 );
+
+-- Every health-check echo the monitor sends, answered or not (newest rows kept, see prune).
+CREATE TABLE IF NOT EXISTS echo_log (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_pk  INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    sent_at    TEXT NOT NULL,
+    ok         INTEGER NOT NULL,          -- 1 = reply received, 0 = no reply
+    latency_ms REAL,                      -- round-trip time of the echo
+    detail     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_echo_log_device ON echo_log (device_pk, id);
 """
 
 
