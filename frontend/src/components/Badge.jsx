@@ -5,6 +5,8 @@ const LABELS = {
   synced: "Synced",
   out_of_sync: "Out of sync",
   unreachable: "Unreachable",
+  reply: "Reply",
+  no_reply: "No reply",
 };
 
 export default function Badge({ value }) {

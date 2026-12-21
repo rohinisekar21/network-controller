@@ -39,4 +39,7 @@ export const api = {
   updateConfig: (id, config) => request("PUT", `/devices/${id}/config`, config),
   getHistory: (id) => request("GET", `/devices/${id}/history`),
   getSummary: () => request("GET", "/summary"),
+  getMonitor: () => request("GET", "/monitor"),
+  getEchoLog: (deviceId, limit = 50) =>
+    request("GET", `/echo-log?limit=${limit}${deviceId ? `&device_id=${deviceId}` : ""}`),
 };

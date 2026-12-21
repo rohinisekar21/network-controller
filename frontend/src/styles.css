@@ -98,6 +98,12 @@ tbody tr.selected:hover td { background: #eef4ff; }
 .badge.online, .badge.synced { color: var(--green); background: var(--green-bg); }
 .badge.offline, .badge.unreachable { color: var(--red); background: var(--red-bg); }
 .badge.out_of_sync { color: var(--amber); background: var(--amber-bg); }
+.badge.reply { color: var(--green); background: var(--green-bg); }
+.badge.no_reply { color: var(--red); background: var(--red-bg); }
+tr.failed td { background: #fff8f7; }
+.monitor-line { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+.monitor-line strong { color: var(--text); font-weight: 500; }
+.scroll { max-height: 360px; overflow-y: auto; }
 .badge.unknown { color: var(--muted); background: var(--grey-bg); }
 
 /* device panel */
