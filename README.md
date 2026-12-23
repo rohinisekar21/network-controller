@@ -16,6 +16,12 @@ Browser ──> frontend (React + nginx, :3000) ──REST /api──> controlle
 - **Devices** are one image run five times. Each answers four RPCs and keeps its applied configuration
   in its own SQLite file on a Docker volume.
 
+## Demo video
+
+▶️ **[Watch the demo (6.5 min)](https://github.com/rohinisekar21/network-controller/releases/download/v!.0/Network.controller.mov)**: onboarding,
+error handling, configuration push, a device going offline and recovering, and the health log.
+The video is attached to the [Task 2 Video release](https://github.com/rohinisekar21/network-controller/releases).
+
 ## Run
 
 Requirements: Docker with Compose.
