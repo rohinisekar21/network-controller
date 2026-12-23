@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
+import DeviceGrid from "./components/DeviceGrid.jsx";
 import DevicePanel from "./components/DevicePanel.jsx";
-import DeviceTable from "./components/DeviceTable.jsx";
 import EchoLog from "./components/EchoLog.jsx";
 import OnboardForm from "./components/OnboardForm.jsx";
+import Sidebar from "./components/Sidebar.jsx";
 import SummaryBar from "./components/SummaryBar.jsx";
 
 const REFRESH_MS = 10000; // re-read devices and summary so status changes appear on their own
+
+const VIEWS = {
+  devices: { title: "Access points", subtitle: "Onboard, configure and monitor devices over gRPC." },
+  health: { title: "Health log", subtitle: "Every gRPC Echo the controller sends, newest first." },
+};
 
 export default function App() {
   const [devices, setDevices] = useState([]);
@@ -14,6 +20,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(null);
   const [error, setError] = useState(null);
   const [updatedAt, setUpdatedAt] = useState(null);
+  const [view, setView] = useState("devices");
 
   const refresh = useCallback(async () => {
     try {
@@ -47,25 +54,33 @@ export default function App() {
   }
 
   return (
-    <div className="page">
-      <header className="topbar">
-        <h1>Network Controller</h1>
-        <span className="muted">
-          {updatedAt ? `Updated ${updatedAt.toLocaleTimeString()}` : "Loading…"}
-        </span>
-      </header>
+    <div className="shell">
+      <Sidebar view={view} onView={setView} summary={summary}
+               connected={!error} updatedAt={updatedAt} />
 
-      {error && <div className="alert error" style={{ marginBottom: 16 }}>{error}</div>}
+      <main className="main">
+        <header className="page-head">
+          <h1>{VIEWS[view].title}</h1>
+          <p className="muted">{VIEWS[view].subtitle}</p>
+        </header>
 
-      <SummaryBar summary={summary} />
-      <OnboardForm onOnboarded={(device) => { refresh(); setSelectedId(device.id); }} />
-      <DeviceTable devices={devices} selectedId={selectedId}
-                   onSelect={setSelectedId} onDelete={handleDelete} />
+        {error && <div className="alert error">{error}</div>}
+
+        {view === "devices" && (
+          <>
+            <SummaryBar summary={summary} />
+            <OnboardForm onOnboarded={(device) => { refresh(); setSelectedId(device.id); }} />
+            <DeviceGrid devices={devices} selectedId={selectedId}
+                        onSelect={setSelectedId} onDelete={handleDelete} />
+          </>
+        )}
+        {view === "health" && <EchoLog />}
+      </main>
+
       {selected && (
         <DevicePanel key={selected.id} device={selected} onChanged={refresh}
                      onClose={() => setSelectedId(null)} />
       )}
-      <EchoLog />
     </div>
   );
 }

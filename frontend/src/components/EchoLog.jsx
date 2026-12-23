@@ -90,7 +90,7 @@ export default function EchoLog({ deviceId }) {
     <section className="card">
       <div className="card-header">
         <h2>Health checks (gRPC Echo)</h2>
-        <span className="muted">Every echo the controller sends to the devices, newest first.</span>
+        <span className="muted">Failed echoes are highlighted in red.</span>
       </div>
       {table}
     </section>
