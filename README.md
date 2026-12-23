@@ -45,17 +45,6 @@ All containers share one bridge network, `172.20.0.0/24`:
 Onboard a device by typing its IP in the dashboard. Stop everything with `docker compose down`
 (add `-v` to also delete all stored data).
 
-Device:
-
-| Variable | Default | Meaning |
-|----------|---------|---------|
-| `DEVICE_ID` | required | Unique identity returned by `GetDeviceInfo` |
-| `DEVICE_TYPE` | `access-point` | Reported by `GetDeviceInfo` |
-| `GRPC_PORT` | `8080` | gRPC listen port |
-| `DB_PATH` | `/data/device.db` | Device SQLite file (volume `deviceN-data`) |
-
-Frontend: `CONTROLLER_URL` (default `http://controller:8000`), where nginx forwards `/api`.
-
 ## How it works
 
 ### Onboarding (`POST /api/devices`)
