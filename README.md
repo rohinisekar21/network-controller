@@ -39,19 +39,6 @@ All containers share one bridge network, `172.20.0.0/24`:
 Onboard a device by typing its IP in the dashboard. Stop everything with `docker compose down`
 (add `-v` to also delete all stored data).
 
-## Configuration (environment variables)
-
-Controller (the last three can be overridden from the shell, e.g. `ECHO_INTERVAL_SECONDS=10 docker compose up -d`):
-
-| Variable | Default | Meaning |
-|----------|---------|---------|
-| `DB_PATH` | `/data/controller.db` | Controller SQLite file (volume `controller-data`) |
-| `DEVICE_GRPC_PORT` | `8080` | Port of every device's gRPC server |
-| `DEVICE_TIMEOUT_SECONDS` | `5` | Timeout for every gRPC call |
-| `ECHO_INTERVAL_SECONDS` | `60` | Time between health-check rounds |
-| `OFFLINE_AFTER_FAILURES` | `2` | Missed echoes in a row before a device is offline |
-| `MONITOR_ENABLED` | `true` | Turn the background monitor off (used by tests) |
-
 Device:
 
 | Variable | Default | Meaning |
@@ -146,46 +133,3 @@ frontend/src/
   components/                summary, onboarding, device table, config/details/history panel
 e2e/run_e2e.py               end-to-end test of the running stack
 ```
-
-## Tests
-
-Unit and integration tests (no Docker needed):
-
-    python3 -m venv .venv
-    .venv/bin/pip install -r backend/requirements.txt -r backend/requirements-dev.txt \
-                          -r device/requirements.txt -r device/requirements-dev.txt
-    (cd backend && ../.venv/bin/python -m pytest -v)   # 51 tests: CRUD, validation, sync, health, gRPC
-    (cd device  && ../.venv/bin/python -m pytest -v)   # 12 tests: real gRPC server and device SQLite
-
-End-to-end test against the running containers (onboarding, 409/504, config push verified in the
-device's SQLite, stop → offline, start → online and re-synced):
-
-    ECHO_INTERVAL_SECONDS=5 docker compose up --build -d
-    python3 e2e/run_e2e.py --reset
-
-Frontend development server: `cd frontend && npm install && npm run dev` (http://localhost:5173, proxies `/api` to `localhost:8000`).
-
-## Demo walkthrough
-
-1. `docker compose up --build`, open http://localhost:3000.
-2. Onboard 172.20.0.11 … 172.20.0.15; then 172.20.0.99 fails with a clear 504 message.
-3. Show the devices in the controller database: `docker compose exec controller python -c "import sqlite3; print(sqlite3.connect('/data/controller.db').execute('select id, device_id, ip, status from devices').fetchall())"`
-4. Manage a device → set SSID, VLAN, MAC → Save & push → "synced"; desired and live values match.
-5. Show it in the device's database: `docker compose exec device-1 python -c "import sqlite3; print(sqlite3.connect('/data/device.db').execute('select * from applied_config').fetchone())"`
-6. Show echoes: `docker compose logs -f device-1` (one `Echo` every 60 s).
-7. `docker compose stop device-2`: after two missed echoes it turns Offline; history records it.
-   Change its config meanwhile: kept as "unreachable".
-8. `docker compose start device-2`: on the next echo it is Online and the config is re-pushed (synced).
-9. `git log --oneline` for the commit history.
-
-Tip: start with `ECHO_INTERVAL_SECONDS=10 docker compose up -d` to see offline/online within about 20 s instead of 2 minutes.
-
-## Known limitations
-
-- No authentication or TLS on the REST API, dashboard or gRPC channel.
-- A configuration push runs inside the REST request, so pushing to a down device waits up to `DEVICE_TIMEOUT_SECONDS`.
-- The dashboard refreshes every 10 s (polling), so status changes appear with up to that delay.
-- After a controller restart, devices keep their last stored status until the first echo round finishes.
-- Deleting a device only removes it from the controller; its applied configuration stays on the device.
-- One controller instance; SQLite is not meant for several controllers writing at once.
-- Device IPs are static in `docker-compose.yml`; the controller does not assign addresses.
